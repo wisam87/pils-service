@@ -1,0 +1,10 @@
+# Replace ocr.example.com with your subdomain. Caddy gets the HTTPS certificate
+# by itself once the DNS A record points at this server.
+ocr.example.com {
+	# Slightly above PILS_SERVICE_MAX_IMAGE_MB to leave room for multipart framing.
+	request_body {
+		max_size 11MB
+	}
+
+	reverse_proxy 127.0.0.1:8000
+}

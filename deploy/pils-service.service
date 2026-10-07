@@ -1,0 +1,32 @@
+[Unit]
+Description=Pils Service receipt scanner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=pils-service
+Group=pils-service
+EnvironmentFile=/etc/pils-service/pils-service.env
+Environment=OMP_THREAD_LIMIT=1
+ExecStart=/opt/pils-service/venv/bin/pils-service serve
+Restart=on-failure
+RestartSec=2
+# Scan log files are group-readable so operators in the pils-service group can use the CLI.
+UMask=0007
+
+# Hardening: write access only to the data directory.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/pils-service
+
+[Install]
+WantedBy=multi-user.target

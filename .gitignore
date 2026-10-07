@@ -1,0 +1,20 @@
+# Receipts contain personal financial data: never commit them.
+sample/
+tests/fixtures/
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.DS_Store
+
+# Local config and data
+*.env
+!pils-service.env.example
+*.db
+*.db-wal
+*.db-shm
+debug/
