@@ -3,8 +3,8 @@
 
 const PILS_SERVICE_URL = process.env.PILS_SERVICE_URL ?? "https://pils-service.mwisam.dev";
 const PILS_SERVICE_API_KEY = process.env.PILS_SERVICE_API_KEY ?? "";
-// A scan measured 3.8 s on the 1-core server (3.4 s of it OCR), so a 10 s budget
-// is too tight under load. 30 s matches proxy_read_timeout in the nginx site.
+// A scan takes ~450 ms on the server, but OCR is CPU-bound and slows down under
+// contention, so keep real headroom. 30 s matches proxy_read_timeout in nginx.
 const TIMEOUT_MS = 30_000;
 
 export interface ReceiptData {

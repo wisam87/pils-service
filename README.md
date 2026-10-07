@@ -1,9 +1,10 @@
 # Pils Service
 
 Pils Service is a self-hosted service that reads bank transfer receipts and returns the extracted fields as JSON. You send it a receipt image (or a URL to one) with an API key and it answers with the fields.
-Speed depends heavily on the machine: roughly a tenth of a second on an Apple-silicon Mac, and
-**3.8 s measured on the 1-vCPU deployment below** (3.4 s of that is OCR). Size client timeouts for
-the server you actually run on.
+A scan takes **about 450 ms** on the 1-vCPU deployment below, almost all of it OCR, and roughly a
+tenth of a second on an Apple-silicon Mac. OCR is single-threaded and CPU-bound, so latency tracks
+whatever else is competing for the core: the same scan took 3.8-6.8 s while an unrelated runaway
+process was holding 84% of the CPU. If scans get slow, look at server load before looking here.
 
 Supported formats:
 

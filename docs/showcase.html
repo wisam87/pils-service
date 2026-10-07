@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @import url(0);
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  :root{
+    --bg:#0a1310;
+    --panel:#101d19;
+    --edge:#1d3129;
+    --mint:#3ddc9a;
+    --mint-dim:#2aa978;
+    --text:#e8f2ee;
+    --muted:#7d968e;
+    --str:#8fd6b4;
+    --key:#79b8ff;
+    --num:#f0b86e;
+    --bool:#c792ea;
+  }
+
+  html,body{ width:1200px; height:1200px; }
+  body{
+    background:
+      radial-gradient(900px 520px at 88% -8%, rgba(61,220,154,.13), transparent 62%),
+      radial-gradient(700px 500px at -8% 108%, rgba(61,220,154,.07), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;
+    padding:54px 56px 46px;
+    display:flex; flex-direction:column;
+  }
+
+  /* header */
+  header{ display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:32px; }
+  .brand h1{ font-size:50px; font-weight:700; letter-spacing:-1.6px; line-height:1; }
+  .brand h1 span{ color:var(--mint); }
+  .brand p{ color:var(--muted); font-size:20px; margin-top:10px; letter-spacing:-.1px; }
+  .chip{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:14px; font-weight:600;
+    color:var(--mint); border:1.5px solid var(--mint-dim); border-radius:999px;
+    padding:9px 18px; letter-spacing:.12em; white-space:nowrap; margin-top:8px;
+  }
+
+  /* panels */
+  .panel{ background:var(--panel); border:1px solid var(--edge); border-radius:18px; overflow:hidden; }
+  .panel + .panel{ margin-top:0; }
+  .cap{
+    display:flex; align-items:center; gap:12px;
+    padding:12px 24px; border-bottom:1px solid var(--edge); background:rgba(255,255,255,.022);
+  }
+  .cap b{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:13px;
+    letter-spacing:.17em; color:var(--muted); font-weight:600;
+  }
+  .verb{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:14px; font-weight:700;
+    background:var(--mint); color:#06140e; padding:5px 12px; border-radius:6px; letter-spacing:.06em;
+  }
+  .ok{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:14px; font-weight:700;
+    background:rgba(61,220,154,.16); color:var(--mint); padding:5px 12px;
+    border-radius:6px; letter-spacing:.06em; border:1px solid rgba(61,220,154,.3);
+  }
+  .body{ padding:20px 26px; }
+
+  code, pre{
+    font-family:ui-monospace,"SF Mono",Menlo,"Roboto Mono",monospace;
+    font-size:19px; line-height:1.58; white-space:pre; display:block;
+  }
+  .route{ font-size:22px; color:var(--text); margin-bottom:13px; letter-spacing:-.2px; }
+  .route .host{ color:var(--muted); }
+  .route .path{ color:var(--mint); font-weight:600; }
+  .hdr{ font-size:19px; line-height:1.7; }
+  .hdr .hk{ color:var(--muted); }
+  .hdr .tok{ color:var(--num); font-weight:600; }
+  .hdr .val{ color:var(--str); }
+  .file{ font-size:19px; line-height:1.7; color:var(--str); }
+  .file .hk{ color:var(--muted); }
+
+  pre .k{ color:var(--key); }
+  pre .s{ color:var(--str); }
+  pre .n{ color:var(--num); }
+  pre .b{ color:var(--bool); }
+  pre .p{ color:#5c7a70; }
+
+  /* arrow */
+  .arrow{ display:flex; align-items:center; gap:16px; padding:13px 4px; }
+  .arrow .line{ flex:1; height:1px; background:linear-gradient(90deg,transparent,var(--edge) 22%,var(--edge) 78%,transparent); }
+  .arrow .txt{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:14px; color:var(--mint);
+    letter-spacing:.17em; font-weight:600; white-space:nowrap;
+  }
+
+  footer{
+    margin-top:auto; padding-top:20px; display:flex; justify-content:space-between; align-items:center;
+    font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:15px; color:var(--muted);
+  }
+  footer .dot{ color:var(--edge); margin:0 11px; }
+  footer b{ color:var(--mint); font-weight:600; }
+
+  /* Light theme. Not an inversion: on white, the mint needs darkening to stay
+     readable, and the syntax hues need real contrast rather than pastels. */
+  html.light{
+    --bg:#f4f8f6;
+    --panel:#ffffff;
+    --edge:#dce7e2;
+    --mint:#0b7a58;
+    --mint-dim:#0b7a58;
+    --text:#0e1f19;
+    --muted:#5f7569;
+    --str:#0a7050;
+    --key:#1f55c0;
+    --num:#a3570b;
+    --bool:#6d28c4;
+  }
+  html.light body{
+    background:
+      radial-gradient(900px 520px at 88% -8%, rgba(11,122,88,.07), transparent 62%),
+      radial-gradient(700px 500px at -8% 108%, rgba(11,122,88,.045), transparent 60%),
+      var(--bg);
+  }
+  html.light .panel{ box-shadow:0 1px 2px rgba(14,31,25,.04), 0 10px 28px rgba(14,31,25,.055); }
+  html.light .cap{ background:rgba(14,31,25,.022); }
+  html.light .verb{ background:var(--mint); color:#fff; }
+  html.light .ok{ background:#e8f5ef; color:var(--mint); border:1px solid #bfe0d2; }
+  html.light pre .p{ color:#9aaca4; }
+  html.light .chip{ border-color:#bfe0d2; background:#fff; }
+</style>
+<script>if(location.search.indexOf('light')>-1)document.documentElement.classList.add('light');</script>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>Pils<span>Service</span></h1>
+    <p>Bank receipt image &rarr; structured JSON</p>
+  </div>
+  <div class="chip">SELF&#8209;HOSTED OCR</div>
+</header>
+
+<div class="panel">
+  <div class="cap"><span class="verb">POST</span><b>REQUEST</b></div>
+  <div class="body">
+    <code class="route"><span class="host">https://pils-service.mwisam.dev</span><span class="path">/scan</span></code>
+    <code class="hdr"><span class="hk">Authorization:</span> <span class="val">Bearer</span> <span class="tok">{TOKEN}</span>
+<span class="hk">Content-Type:</span> <span class="val">multipart/form-data</span></code>
+    <code class="file" style="margin-top:12px;"><span class="hk">file=</span>@receipt.jpeg</code>
+  </div>
+</div>
+
+<div class="arrow"><div class="line"></div><div class="txt">OCR &middot; PARSE &middot; VALIDATE</div><div class="line"></div></div>
+
+<div class="panel">
+  <div class="cap"><span class="ok">200 OK</span><b>RESPONSE</b></div>
+  <div class="body">
+<pre><span class="p">{</span>
+  <span class="k">"success"</span>: <span class="b">true</span>,
+  <span class="k">"format"</span>: <span class="s">"bml"</span>,
+  <span class="k">"needs_review"</span>: <span class="b">false</span>,
+  <span class="k">"data"</span>: <span class="p">{</span>
+    <span class="k">"amount"</span>: <span class="s">"750.00"</span>,
+    <span class="k">"currency"</span>: <span class="s">"MVR"</span>,
+    <span class="k">"transaction_date"</span>: <span class="s">"2026-10-05"</span>,
+    <span class="k">"transaction_time"</span>: <span class="s">"14:22:00"</span>,
+    <span class="k">"reference_number"</span>: <span class="s">"BLAZ409175332084"</span>,
+    <span class="k">"sender_name"</span>: <span class="s">"AHMED.M.SHAREEF"</span>,
+    <span class="k">"recipient_name"</span>: <span class="s">"Blue Lagoon Cafe"</span>,
+    <span class="k">"recipient_account"</span>: <span class="s">"7730000412938"</span>,
+    <span class="k">"status"</span>: <span class="s">"successful"</span>,
+    <span class="k">"remarks"</span>: <span class="s">"Invoice 2451"</span>
+  <span class="p">}</span>,
+  <span class="k">"timing_ms"</span>: <span class="p">{</span> <span class="k">"total"</span>: <span class="n">452</span> <span class="p">}</span>
+<span class="p">}</span></pre>
+  </div>
+</div>
+
+<footer>
+  <div>Bank of Maldives<span class="dot">&bull;</span>11 fields<span class="dot">&bull;</span>per&#8209;client API keys</div>
+  <div><b>pils-service.mwisam.dev</b></div>
+</footer>
+
+</body>
+</html>
