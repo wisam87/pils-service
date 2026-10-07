@@ -1,0 +1,750 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pils Service",
+    "version": "0.1.0",
+    "summary": "Scan a bank transfer receipt image and get its fields as JSON.",
+    "description": "Pils Service runs OCR over a bank transfer receipt, detects which bank produced it, extracts the transfer fields, validates them and returns JSON.\n\nIt is built for **screenshots shared from banking apps**, not camera photos of a screen or of paper.\n\n## Supported formats\n\n| `format` | Bank | State |\n|---|---|---|\n| `bml` | Bank of Maldives | Supported |\n| `mib` | Maldives Islamic Bank | Not implemented. MIB receipts return `422 unknown_format`. |\n\n## Scanning a receipt\n\n1. Get an API key for your service (`pils-service key create <name>` on the server). Each caller should have its own, so usage is attributable and one caller can be cut off alone.\n2. `POST /scan` with the image, either as a `multipart/form-data` upload or as JSON holding an `image_url`. Send one or the other, never both.\n3. On `200`, check `needs_review` before using the data unattended.\n4. On a non-2xx, switch on `error.code` — never on the message text.\n\n## needs_review\n\n`amount`, `transaction_date` and `reference_number` are treated as required. `needs_review` is `true` when any of them is `null` or its confidence is below `0.80`, with a matching entry in `warnings`. It still comes back as `success: true` with usable data — treat it as \"show this to a person before acting on it\".\n\nOnly those three gate the flag. Other fields can read poorly and still pass, so if your flow depends on `recipient_name` or `recipient_account`, apply your own threshold to `field_confidence`.\n\n## Limits\n\n- Image at most **10 MB**, and one of JPEG, PNG or WebP.\n- **60 requests per minute per client IP**, sliding window.\n- Receipts dated more than **365 days** ago are rejected.\n- One scan runs at a time; concurrent requests queue rather than fail.\n- A scan takes roughly **450 ms**. OCR is CPU-bound, so allow real headroom — a 30 s client timeout matches the proxy's upstream read timeout.\n",
+    "license": {
+      "name": "Proprietary",
+      "identifier": "LicenseRef-Proprietary"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://pils-service.mwisam.dev",
+      "description": "Production"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Scanning",
+      "description": "Turn a receipt image into fields."
+    },
+    {
+      "name": "Monitoring",
+      "description": "Liveness and readiness."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/scan": {
+      "post": {
+        "tags": [
+          "Scanning"
+        ],
+        "summary": "Scan a receipt",
+        "operationId": "scanReceipt",
+        "description": "Send the image one of two ways:\n\n- **Upload** — `multipart/form-data` with a `file` part. Works with no further configuration.\n- **URL** — `application/json` with `image_url`. The host must match the server's allowlist, which is a list of exact hostnames and dot-prefixed suffixes such as `.amazonaws.com`. The URL must be HTTPS on port 443, must resolve to a public address, and every redirect hop (at most 3) is re-checked, so cloud metadata endpoints and internal hosts are unreachable.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The receipt image. JPEG, PNG or WebP, at most 10 MB."
+                  },
+                  "format_hint": {
+                    "type": "string",
+                    "enum": [
+                      "bml"
+                    ],
+                    "description": "Skip format detection and force this parser. An unknown value is a 400."
+                  },
+                  "include_raw_text": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Add the full OCR text to the response as `raw_text`, for debugging a bad parse."
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/jpeg, image/png, image/webp"
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image_url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "image_url": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "HTTPS URL of the image. Its host must match the server's allowlist.",
+                    "examples": [
+                      "https://my-bucket.s3.ap-south-1.amazonaws.com/receipts/abc.jpg"
+                    ]
+                  },
+                  "format_hint": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bml",
+                      null
+                    ]
+                  },
+                  "include_raw_text": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The receipt was parsed. Check `needs_review`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanSuccess"
+                },
+                "example": {
+                  "success": true,
+                  "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                  "format": "bml",
+                  "needs_review": false,
+                  "data": {
+                    "amount": "750.00",
+                    "currency": "MVR",
+                    "transaction_date": "2026-10-05",
+                    "transaction_time": "14:22:00",
+                    "reference_number": "BLAZ409175332084",
+                    "sender_name": "AHMED.M.SHAREEF",
+                    "recipient_name": "Blue Lagoon Cafe",
+                    "recipient_account": "7730000412938",
+                    "recipient_bank": null,
+                    "status": "successful",
+                    "remarks": "Invoice 2451"
+                  },
+                  "field_confidence": {
+                    "status": 0.97,
+                    "reference_number": 0.92,
+                    "transaction_date": 0.94,
+                    "transaction_time": 0.94,
+                    "sender_name": 0.89,
+                    "recipient_account": 0.97,
+                    "recipient_name": 0.74,
+                    "amount": 0.81,
+                    "remarks": 0.93
+                  },
+                  "warnings": [],
+                  "timing_ms": {
+                    "fetch": 0,
+                    "preprocess": 25,
+                    "ocr": 428,
+                    "parse": 1,
+                    "total": 452
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalid_request": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "invalid_request",
+                        "message": "No image, both input forms at once, malformed body, or an unknown `format_hint`."
+                      }
+                    }
+                  },
+                  "url_not_allowed": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "url_not_allowed",
+                        "message": "The `image_url` is not HTTPS, its host is not in the allowlist, or it resolves to a non-public address."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "unauthorized",
+                        "message": "Missing, wrong, disabled or deleted API key. The response never says which."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Image too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "image_too_large": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "image_too_large",
+                        "message": "Image exceeds the 10 MB limit."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported image type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "unsupported_image_type": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "unsupported_image_type",
+                        "message": "Image is not JPEG, PNG or WebP. Type is detected from content, not the filename."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The image could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "unknown_format": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "unknown_format",
+                        "message": "No supported bank format matched. An MIB receipt lands here, as does a non-receipt image."
+                      }
+                    }
+                  },
+                  "unreadable_image": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "unreadable_image",
+                        "message": "The image could not be decoded, or almost no text was found in it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Too many requests from this client IP."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "internal_error": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "internal_error",
+                        "message": "Unexpected failure. Details stay in the server log; quote the `scan_id` when reporting it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The image URL could not be downloaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "fetch_failed": {
+                    "value": {
+                      "success": false,
+                      "scan_id": "01M4ASMZDCZ4FACJAK3X2063E5",
+                      "error": {
+                        "code": "fetch_failed",
+                        "message": "The `image_url` could not be downloaded."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Service health",
+        "operationId": "getHealth",
+        "description": "No API key required. Alert on a 503.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Healthy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "ok",
+                  "version": "0.1.0",
+                  "uptime_seconds": 1183,
+                  "engine_loaded": true,
+                  "db_writable": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Degraded: the OCR engine is not loaded, or the scan log is not writable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "degraded",
+                  "version": "0.1.0",
+                  "uptime_seconds": 4,
+                  "engine_loaded": false,
+                  "db_writable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key issued per calling service, sent as `Authorization: Bearer <key>`. Keys are shown once when created and stored only as a hash."
+      }
+    },
+    "schemas": {
+      "ScanSuccess": {
+        "type": "object",
+        "title": "ScanSuccess",
+        "required": [
+          "success",
+          "scan_id",
+          "format",
+          "needs_review",
+          "data",
+          "field_confidence",
+          "warnings",
+          "timing_ms"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "scan_id": {
+            "type": "string",
+            "description": "ULID for this scan, returned on success and on error alike. Log it: it is how a request is traced in the server's scan log.",
+            "examples": [
+              "01M4ASMZDCZ4FACJAK3X2063E5"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "description": "Which parser ran. `bml` is the only value today.",
+            "examples": [
+              "bml"
+            ]
+          },
+          "needs_review": {
+            "type": "boolean",
+            "description": "A required field is missing or below the 0.80 confidence threshold. Do not act on the data unattended."
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReceiptData"
+          },
+          "field_confidence": {
+            "type": "object",
+            "description": "Confidence per field that was read, 0 to 1. Fields that came back null are absent here.",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "examples": [
+              {
+                "amount": 0.81,
+                "reference_number": 0.92,
+                "recipient_name": 0.74
+              }
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notes about the parse, such as `amount: confidence below threshold`.",
+            "examples": [
+              []
+            ]
+          },
+          "timing_ms": {
+            "$ref": "#/components/schemas/Timing"
+          },
+          "raw_text": {
+            "type": "string",
+            "description": "Full OCR text. Present only when `include_raw_text` was true."
+          }
+        }
+      },
+      "ReceiptData": {
+        "type": "object",
+        "title": "ReceiptData",
+        "description": "The eleven receipt fields. Every key is always present; anything that could not be read is null.",
+        "required": [
+          "amount",
+          "currency",
+          "transaction_date",
+          "transaction_time",
+          "reference_number",
+          "sender_name",
+          "recipient_name",
+          "recipient_account",
+          "recipient_bank",
+          "status",
+          "remarks"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Transfer amount. Always a string with exactly two decimals, never a float, so the value survives JSON round-tripping without rounding.",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "examples": [
+              "750.00"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Currency of `amount`.",
+            "enum": [
+              "MVR",
+              "USD",
+              null
+            ],
+            "examples": [
+              "MVR"
+            ]
+          },
+          "transaction_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Date of the transfer, ISO 8601. Receipts older than 365 days are rejected.",
+            "format": "date",
+            "examples": [
+              "2026-10-05"
+            ]
+          },
+          "transaction_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Time of the transfer, 24-hour, Maldives time (`Indian/Maldives`).",
+            "pattern": "^\\d{2}:\\d{2}:\\d{2}$",
+            "examples": [
+              "14:22:00"
+            ]
+          },
+          "reference_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bank reference. For `bml` this is four uppercase letters followed by twelve digits. Use it as the idempotency key when recording a receipt.",
+            "examples": [
+              "BLAZ409175332084"
+            ]
+          },
+          "sender_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name on the sending account, as printed.",
+            "examples": [
+              "AHMED.M.SHAREEF"
+            ]
+          },
+          "recipient_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name on the receiving account. Mixed-case names read less reliably than all-caps ones; check `field_confidence` before trusting this verbatim.",
+            "examples": [
+              "Blue Lagoon Cafe"
+            ]
+          },
+          "recipient_account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Receiving account number, 13 or 17 digits.",
+            "examples": [
+              "7730000412938"
+            ]
+          },
+          "recipient_bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Receiving bank. Usually null for a transfer within the same bank."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Outcome printed on the receipt. A failed transfer still scans successfully, so check this.",
+            "enum": [
+              "successful",
+              "failed",
+              "pending",
+              null
+            ],
+            "examples": [
+              "successful"
+            ]
+          },
+          "remarks": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free text entered by the sender.",
+            "examples": [
+              "Invoice 2451"
+            ]
+          }
+        }
+      },
+      "Timing": {
+        "type": "object",
+        "title": "Timing",
+        "description": "Milliseconds spent in each stage.",
+        "properties": {
+          "fetch": {
+            "type": "integer",
+            "description": "Downloading `image_url`. 0 for an upload."
+          },
+          "preprocess": {
+            "type": "integer"
+          },
+          "ocr": {
+            "type": "integer",
+            "description": "Dominates the total."
+          },
+          "parse": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "examples": [
+          {
+            "fetch": 0,
+            "preprocess": 25,
+            "ocr": 428,
+            "parse": 1,
+            "total": 452
+          }
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "title": "ErrorResponse",
+        "required": [
+          "success",
+          "scan_id",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "scan_id": {
+            "type": "string",
+            "examples": [
+              "01M4ASMZDCZ4FACJAK3X2063E5"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_request",
+                  "url_not_allowed",
+                  "unauthorized",
+                  "image_too_large",
+                  "unsupported_image_type",
+                  "unknown_format",
+                  "unreadable_image",
+                  "rate_limited",
+                  "fetch_failed",
+                  "internal_error"
+                ],
+                "description": "Stable machine-readable code. Switch on this, not on `message`.\n\n- `invalid_request` — No image, both input forms at once, malformed body, or an unknown `format_hint`.\n- `url_not_allowed` — The `image_url` is not HTTPS, its host is not in the allowlist, or it resolves to a non-public address.\n- `unauthorized` — Missing, wrong, disabled or deleted API key. The response never says which.\n- `image_too_large` — Image exceeds the 10 MB limit.\n- `unsupported_image_type` — Image is not JPEG, PNG or WebP. Type is detected from content, not the filename.\n- `unknown_format` — No supported bank format matched. An MIB receipt lands here, as does a non-receipt image.\n- `unreadable_image` — The image could not be decoded, or almost no text was found in it.\n- `rate_limited` — Too many requests from this client IP.\n- `fetch_failed` — The `image_url` could not be downloaded.\n- `internal_error` — Unexpected failure. Details stay in the server log; quote the `scan_id` when reporting it."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation. Wording may change; do not match on it."
+              }
+            }
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "title": "Health",
+        "required": [
+          "status",
+          "version",
+          "uptime_seconds",
+          "engine_loaded",
+          "db_writable"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "uptime_seconds": {
+            "type": "integer"
+          },
+          "engine_loaded": {
+            "type": "boolean",
+            "description": "The OCR engine is loaded in the worker."
+          },
+          "db_writable": {
+            "type": "boolean",
+            "description": "The scan log can be written to."
+          }
+        }
+      }
+    }
+  }
+}
