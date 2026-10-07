@@ -60,7 +60,7 @@ Every `/scan` request needs an API key, as either `Authorization: Bearer <key>` 
 Send one of:
 
 - **File upload**, `multipart/form-data` with the image in field `file`.
-- **Image URL**, `application/json`: `{ "image_url": "https://storage.example.com/receipts/abc.jpg" }`. The host must be listed in `PILS_SERVICE_URL_ALLOWLIST`.
+- **Image URL**, `application/json`: `{ "image_url": "https://storage.example.com/receipts/abc.jpg" }`. The host must match `PILS_SERVICE_URL_ALLOWLIST`, which takes exact hostnames or dot-prefixed suffixes.
 
 Optional, as form fields or JSON keys:
 
@@ -142,7 +142,7 @@ Settings live in `/etc/pils-service/pils-service.env` (mode 640, owned by `pils-
 | `PILS_SERVICE_DB_PATH` | `/var/lib/pils-service/scans.db` | Scan log |
 | `PILS_SERVICE_TESSDATA_PATH` | auto-detected | Folder with `eng.traineddata` |
 | `PILS_SERVICE_MAX_IMAGE_MB` | `10` | Size cap. Keep `max_size` in the Caddyfile slightly above it |
-| `PILS_SERVICE_URL_ALLOWLIST` | empty | Hostnames allowed for `image_url`. Empty disables URL input |
+| `PILS_SERVICE_URL_ALLOWLIST` | empty | Hosts allowed for `image_url`: exact hostnames, or suffixes when they start with a dot (`.amazonaws.com`). Empty disables URL input |
 | `PILS_SERVICE_CONFIDENCE_THRESHOLD` | `0.80` | Below this a required field sets `needs_review` |
 | `PILS_SERVICE_MAX_RECEIPT_AGE_DAYS` | `365` | Older receipt dates are rejected |
 | `PILS_SERVICE_RATE_LIMIT_PER_MIN` | `60` | Requests per minute per IP, counted per worker. `0` disables |

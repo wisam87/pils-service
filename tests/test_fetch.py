@@ -153,3 +153,64 @@ def test_connection_error_fails():
 
     with pytest.raises(fetch.FetchFailed):
         _run(handler, "https://storage.example.com/a.jpg")
+
+
+# --- suffix allowlist entries ------------------------------------------------
+
+SUFFIX_ALLOW = [".amazonaws.com", ".digitaloceanspaces.com", "cdn.example.com"]
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "receipts.s3.amazonaws.com",
+        "receipts.s3.ap-south-1.amazonaws.com",
+        "sgp1.digitaloceanspaces.com",
+        "bucket.sgp1.cdn.digitaloceanspaces.com",
+    ],
+)
+def test_suffix_entry_allows_subdomains(host):
+    data, seen = _run(_ok, f"https://{host}/a.jpg", allow=SUFFIX_ALLOW)
+    assert data == b"image-bytes"
+    assert seen[0].headers["host"] == host
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "notamazonaws.com",            # the dot must be part of the match
+        "evil-amazonaws.com",
+        "amazonaws.com",               # the bare apex is not a storage host
+        "amazonaws.com.evil.org",
+        "s3.amazonaws.com.evil.org",
+    ],
+)
+def test_suffix_entry_does_not_allow_lookalikes(host):
+    with pytest.raises(fetch.UrlNotAllowed):
+        _run(_ok, f"https://{host}/a.jpg", allow=SUFFIX_ALLOW)
+
+
+def test_exact_entries_still_work_alongside_suffixes():
+    data, _ = _run(_ok, "https://cdn.example.com/a.jpg", allow=SUFFIX_ALLOW)
+    assert data == b"image-bytes"
+
+
+def test_suffix_entry_still_refuses_private_addresses():
+    with pytest.raises(fetch.UrlNotAllowed):
+        _run(
+            _ok,
+            "https://receipts.s3.amazonaws.com/a.jpg",
+            {"receipts.s3.amazonaws.com": ["169.254.169.254"]},
+            allow=SUFFIX_ALLOW,
+        )
+
+
+def test_redirect_within_a_suffix_entry_is_followed():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers["host"] == "a.s3.amazonaws.com":
+            return httpx.Response(302, headers={"location": "https://b.s3.amazonaws.com/b.jpg"})
+        return httpx.Response(200, content=b"redirected")
+
+    data, seen = _run(handler, "https://a.s3.amazonaws.com/a.jpg", allow=SUFFIX_ALLOW)
+    assert data == b"redirected"
+    assert [r.headers["host"] for r in seen] == ["a.s3.amazonaws.com", "b.s3.amazonaws.com"]

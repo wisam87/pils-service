@@ -1,7 +1,8 @@
 """Safe download of an image URL.
 
 HTTPS only, allowlisted hosts only, no private addresses, redirects re-checked
-at every hop. The connection is made to the address that was checked, so a
+at every hop. An allowlist entry is an exact hostname, or a suffix when it
+starts with a dot. The connection is made to the address that was checked, so a
 hostname cannot resolve to something else between the check and the request.
 """
 
@@ -45,6 +46,24 @@ async def resolve(host: str) -> list[str]:
     return [info[4][0] for info in infos]
 
 
+def host_allowed(host: str, allowlist: list[str]) -> bool:
+    """Whether a hostname matches the allowlist.
+
+    An entry is either an exact hostname (`storage.example.com`), or a suffix
+    when it starts with a dot: `.amazonaws.com` matches
+    `bucket.s3.ap-south-1.amazonaws.com` but not `notamazonaws.com`, because the
+    dot has to be part of the match. Needed because S3 and R2 hostnames are
+    per-bucket, so there is no finite set of exact names to list.
+    """
+    for entry in allowlist:
+        if entry.startswith("."):
+            if host.endswith(entry):
+                return True
+        elif host == entry:
+            return True
+    return False
+
+
 async def _checked_address(url: str, allowlist: list[str]) -> tuple[str, str, str]:
     """Validate a URL. Returns (host, address to connect to, path with query)."""
     parts = urlsplit(url)
@@ -55,7 +74,7 @@ async def _checked_address(url: str, allowlist: list[str]) -> tuple[str, str, st
         raise UrlNotAllowed("URL is not valid.")
     if parts.port not in (None, 443):
         raise UrlNotAllowed("Only port 443 is allowed.")
-    if host not in allowlist:
+    if not host_allowed(host, allowlist):
         raise UrlNotAllowed("URL host is not in the allowlist.")
     try:
         addresses = await resolve(host)

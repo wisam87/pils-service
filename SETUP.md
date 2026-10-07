@@ -201,7 +201,7 @@ Edit the config:
 sudo nano /etc/pils-service/pils-service.env
 ```
 
-- `PILS_SERVICE_URL_ALLOWLIST=` — hostnames your services send as `image_url`, comma-separated (for example your storage bucket's host). While empty, only file upload works.
+- `PILS_SERVICE_URL_ALLOWLIST=` — hosts your services send as `image_url`, comma-separated. Either an exact hostname, or a dot-prefixed suffix that matches its subdomains (`.amazonaws.com`, `.digitaloceanspaces.com`, `.r2.dev`), which is what per-bucket storage hostnames need. While empty, only file upload works.
 - `PILS_SERVICE_RATE_LIMIT_PER_MIN=` — default 60 per IP. Vercel functions share outgoing IPs, so raise it or set `0` if your own services get `429`.
 - `PILS_SERVICE_WORKERS=` — defaults to the CPU count.
 
