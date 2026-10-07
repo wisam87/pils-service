@@ -1,6 +1,9 @@
 # Pils Service
 
-Pils Service is a self-hosted service that reads bank transfer receipts and returns the extracted fields as JSON. You send it a receipt image (or a URL to one) with an API key; it answers in roughly a tenth of a second.
+Pils Service is a self-hosted service that reads bank transfer receipts and returns the extracted fields as JSON. You send it a receipt image (or a URL to one) with an API key and it answers with the fields.
+Speed depends heavily on the machine: roughly a tenth of a second on an Apple-silicon Mac, and
+**3.8 s measured on the 1-vCPU deployment below** (3.4 s of that is OCR). Size client timeouts for
+the server you actually run on.
 
 Supported formats:
 
@@ -11,10 +14,22 @@ Supported formats:
 
 Pils Service is built for app screenshots and receipt images shared from the banking apps, not camera photos of screens or paper.
 
+## This deployment
+
+| | |
+|---|---|
+| URL | `https://pils-service.mwisam.dev` |
+| Host | DigitalOcean droplet, 1 vCPU / 1.9 GB, shared with six nginx sites, PHP-FPM 8.2, two Meilisearch instances and three queue workers |
+| Listens on | `127.0.0.1:8765`, reachable only through nginx |
+| Checkout | `/var/www/pils-service` (deploy with `git pull && ./install.sh`) |
+| Certificate | Let's Encrypt via `certbot certonly --webroot`, renewed by the existing `certbot.timer` |
+| Resource limits | systemd drop-in at `/etc/systemd/system/pils-service.service.d/limits.conf`: `MemoryMax=600M`, `CPUWeight=20`, `OOMScoreAdjust=500`, so it can never starve the other apps |
+| Workers | 1 worker, 1 engine (single core); steady-state ~100 MB |
+
 ## How it answers
 
 ```bash
-curl -H "Authorization: Bearer $PILS_SERVICE_API_KEY" -F file=@receipt.jpg https://ocr.example.com/scan
+curl -H "Authorization: Bearer $PILS_SERVICE_API_KEY" -F file=@receipt.jpg https://pils-service.mwisam.dev/scan
 ```
 
 ```json
@@ -122,8 +137,8 @@ Target: Ubuntu 20.04, 22.04 or 24.04. [SETUP.md](SETUP.md) is the full step-by-s
 
    ```bash
    pils-service status
-   curl https://ocr.example.com/health
-   curl -H "Authorization: Bearer <key>" -F file=@receipt.jpg https://ocr.example.com/scan
+   curl https://pils-service.mwisam.dev/health
+   curl -H "Authorization: Bearer <key>" -F file=@receipt.jpg https://pils-service.mwisam.dev/scan
    sudo reboot      # then: pils-service status — the service comes back by itself
    ```
 

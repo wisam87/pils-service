@@ -1,9 +1,11 @@
 // Example client for the Pils Service receipt scanner.
 // Works in Node 18+ and Vercel functions (uses the built-in fetch, FormData and Blob).
 
-const PILS_SERVICE_URL = process.env.PILS_SERVICE_URL ?? "https://ocr.example.com";
+const PILS_SERVICE_URL = process.env.PILS_SERVICE_URL ?? "https://pils-service.mwisam.dev";
 const PILS_SERVICE_API_KEY = process.env.PILS_SERVICE_API_KEY ?? "";
-const TIMEOUT_MS = 10_000;
+// A scan measured 3.8 s on the 1-core server (3.4 s of it OCR), so a 10 s budget
+// is too tight under load. 30 s matches proxy_read_timeout in the nginx site.
+const TIMEOUT_MS = 30_000;
 
 export interface ReceiptData {
   amount: string | null; // "140.00": always a string with two decimals
